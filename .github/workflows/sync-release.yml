@@ -1,29 +1,19 @@
-name: Build Firmware
+name: Sync upstream Release
 on:
-  push:
-    branches: [ main ]
   workflow_dispatch:
-
+  schedule:
+    - cron: '0 8 * * *'
 jobs:
-  build:
+  sync:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
+      - name: Sync release from upstream
+        uses: fjogeleit/github-release-sync@v0.10.0
         with:
-          submodules: recursive
-
-      - name: Build with ESP-IDF
-        uses: espressif/esp-idf-ci-action@v1
-        with:
-          esp_idf_version: v5.3
-          target: esp32p4
-
-      - name: Upload bin to Release
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: build-${{ github.sha }}
-          name: Build ${{ github.sha }}
-          files: build/*.bin
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          sourceRepo: 06066060606060/t2can-universal-unlock
+          targetRepo: ${{ github.repository }}
+          syncTags: true
+          syncAssets: true
+          deleteOldReleases: false
