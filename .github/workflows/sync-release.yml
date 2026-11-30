@@ -8,25 +8,20 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout source
+        uses: actions/checkout@v4
 
-      - name: Setup Python
-        uses: actions/setup-python@v5
+      - name: Build with PlatformIO
+        uses: platformio/action@v2
         with:
-          python-version: "3.11"
-
-      - name: Install PlatformIO
-        run: pip install platformio
-
-      - name: Build
-        run: pio run
+          command: run
 
       - name: Upload firmware to Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: auto-build-${{ github.sha }}
-          name: Auto Build ${{ github.sha }}
+          tag_name: build-${{ github.sha }}
+          name: Build ${{ github.sha }}
           files: |
-            .pio/build/*/firmware.bin
+            .pio/build/*/*.bin
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
