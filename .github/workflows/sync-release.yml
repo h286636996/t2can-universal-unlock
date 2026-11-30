@@ -1,0 +1,14 @@
+name: Manual Sync Upstream Release
+on:
+  workflow_dispatch:
+
+jobs:
+  sync_release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Sync release from upstream
+        uses: thomaseizinger/sync-release@v1
+        with:
+          source_repo: 06066060606060/t2can-universal-unlock
+          target_repo: ${{ github.repository }}
+          github_token: ${{ secrets.PAT }}
