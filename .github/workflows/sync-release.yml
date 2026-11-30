@@ -22,7 +22,7 @@ jobs:
           TARGET: ${{ github.repository }}
         run: |
           set -e
-          gh release list -R "$UPSTREAM" -- json tagName,name,isDraft,isPrerelease | jq -c '.[]' | while read -r r; do
+          gh release list -R "$UPSTREAM" --json tagName,name,isDraft,isPrerelease | jq -c '.[]' | while read -r r; do
             TAG=$(echo "$r" | jq -r '.tagName')
             TITLE=$(echo "$r" | jq -r '.name')
             DRAFT=$(echo "$r" | jq -r '.isDraft')
@@ -33,13 +33,12 @@ jobs:
               continue
             fi
             echo "👉 Processing $TAG"
-            # 单独拿 release 详情，获取 notes(body)
-            DETAIL=$(gh release view "$TAG" -R "$UPSTREAM" -- json body)
+            DETAIL=$(gh release view "$TAG" -R "$UPSTREAM" --json body)
             BODY=$(echo "$DETAIL" | jq -r '.body')
 
             gh release create "$TAG" -R "$TARGET" --title "$TITLE" --notes "$BODY" --draft "$DRAFT" --prerelease "$PRE"
 
-            gh release view "$TAG" -R "$UPSTREAM" -- json assets | jq -c '.assets[]' | while read -r a; do
+            gh release view "$TAG" -R "$UPSTREAM" --json assets | jq -c '.assets[]' | while read -r a; do
               NAME=$(echo "$a" | jq -r '.name')
               URL=$(echo "$a" | jq -r '.browserDownloadUrl')
               curl -L --retry 3 -o "$NAME" "$URL"
