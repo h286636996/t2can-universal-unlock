@@ -2,6 +2,10 @@ name: Manual Sync Upstream Release
 on:
   workflow_dispatch:
 
+# 重点：提升权限，允许写release
+permissions:
+  contents: write
+
 jobs:
   sync_release:
     runs-on: ubuntu-latest
@@ -12,13 +16,14 @@ jobs:
       - name: Sync releases
         env:
           GH_TOKEN: ${{ secrets.PAT }}
-          UPSTREAM: 06066060606060/t2can-universal-unlock
+          UPSTREAM: 0606606060/t2can-universal-unlock
         run: |
           set +e
-          releases=$(gh api repos/${UPSTREAM}/releases --paginate)
+          releases=$(gh api repos/${UPSTREAM}/releases)
           echo "$releases" | jq -r '.[].tag_name' | while read tag; do
             echo "===== Checking $tag ====="
-            if gh release view "$tag" 2>/dev/null; then
+            # 检查当前fork仓库是否已经存在这个release
+            if gh release view "$tag" -R ${{ github.repository }} 2>/dev/null; then
               echo "$tag 已存在，跳过"
               continue
             fi
@@ -28,7 +33,7 @@ jobs:
             draft=$(echo "$rel" | jq -r '.draft')
             pre=$(echo "$rel" | jq -r '.prerelease')
 
-            ARGS=("$tag" --title "$title" --notes "$body")
+            ARGS=("$tag" -R ${{ github.repository }} --title "$title" --body "$body")
             if [ "$draft" = "true" ]; then
               ARGS+=(--draft)
             fi
@@ -39,12 +44,13 @@ jobs:
             echo "创建 release $tag"
             gh release create "${ARGS[@]}"
 
-            echo "$rel" | jq -c '.assets[]' | while read ast; do
-              aname=$(echo "$ast" | jq -r '.name')
-              aurl=$(echo "$ast" | jq -r '.browser_download_url')
+            # 下载并上传所有附件
+            echo "$rel" | jq -c '.assets[]' | while read asset; do
+              aname=$(echo "$asset" | jq -r '.name')
+              aurl=$(echo "$asset" | jq -r '.browser_download_url')
               echo "下载 $aname"
               curl -L -o "$aname" "$aurl"
-              gh release upload "$tag" "$aname" --clobber
+              gh release upload "$tag" "$aname" -R ${{ github.repository }} --clobber
               rm "$aname"
             done
           done
