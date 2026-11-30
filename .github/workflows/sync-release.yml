@@ -6,9 +6,42 @@ jobs:
   sync_release:
     runs-on: ubuntu-latest
     steps:
-      - name: Sync release from upstream
-        uses: thomaseizinger/sync-release@v1
-        with:
-          source_repo: 06066060606060/t2can-universal-unlock
-          target_repo: ${{ github.repository }}
-          github_token: ${{ secrets.PAT }}
+      - name: Install gh cli
+        run: sudo apt update && sudo apt install gh -y
+
+      - name: Sync releases from upstream
+        env:
+          GH_TOKEN: ${{ secrets.PAT }}
+          UPSTREAM_REPO: 06066060606060/t2can-universal-unlock
+          TARGET_REPO: ${{ github.repository }}
+        run: |
+          set -e
+          gh api -X GET repos/${UPSTREAM_REPO}/releases --paginate | jq -c '.[]' | while read -r item; do
+            tag_name=$(echo "$item" | jq -r '.tag_name')
+            name=$(echo "$item" | jq -r '.name')
+            body=$(echo "$item" | jq -r '.body')
+            draft=$(echo "$item" | jq -r '.draft')
+            prerelease=$(echo "$item" | jq -r '.prerelease')
+
+            if gh release view "$tag_name" -R "$TARGET_REPO" >/dev/null 2>&1; then
+              echo "Release $tag_name already exists, skip"
+              continue
+            fi
+
+            echo "Creating release $tag_name"
+            gh release create "$tag_name" \
+              --title "$name" \
+              --notes "$body" \
+              --draft "$draft" \
+              --prerelease "$prerelease" \
+              -R "$TARGET_REPO"
+
+            echo "$item" | jq -c '.assets[]' | while read -r asset; do
+              asset_name=$(echo "$asset" | jq -r '.name')
+              asset_url=$(echo "$asset" | jq -r '.browser_download_url')
+              echo "Download $asset_name"
+              curl -L -o "$asset_name" "$asset_url"
+              gh release upload "$tag_name" "$asset_name" -R "$TARGET_REPO" --clobber
+              rm -f "$asset_name"
+            done
+          done
