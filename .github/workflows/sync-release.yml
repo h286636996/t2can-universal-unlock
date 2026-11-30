@@ -1,0 +1,46 @@
+name: Sync upstream Release
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 8 * * *"
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Install dependencies
+        run: |
+          sudo apt update
+          sudo apt install -y gh jq curl
+
+      - name: Sync releases
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          UPSTREAM: 06066060606060/t2can-universal-unlock
+          TARGET: ${{ github.repository }}
+        run: |
+          set -e
+          gh release list -R "$UPSTREAM" --json tagName,title,body,isDraft,isPrerelease | jq -c '.[]' | while read -r r; do
+            TAG=$(echo "$r" | jq -r '.tagName')
+            TITLE=$(echo "$r" | jq -r '.title')
+            BODY=$(echo "$r" | jq -r '.body')
+            DRAFT=$(echo "$r" | jq -r '.isDraft')
+            PRE=$(echo "$r" | jq -r '.isPrerelease')
+
+            if gh release view "$TAG" -R "$TARGET" >/dev/null 2>&1; then
+              echo "✅ $TAG exists, skip"
+              continue
+            fi
+            echo "👉 Processing $TAG"
+            gh release create "$TAG" -R "$TARGET" --title "$TITLE" --notes "$BODY" --draft "$DRAFT" --prerelease "$PRE"
+
+            gh release view "$TAG" -R "$UPSTREAM" --json assets | jq -c '.assets[]' | while read -r a; do
+              NAME=$(echo "$a" | jq -r '.name')
+              URL=$(echo "$a" | jq -r '.browserDownloadUrl')
+              curl -L --retry 3 -o "$NAME" "$URL"
+              gh release upload "$TAG" "$NAME" -R "$TARGET"
+              rm -f "$NAME"
+            done
+          done
