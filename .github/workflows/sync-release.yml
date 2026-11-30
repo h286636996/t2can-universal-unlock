@@ -2,55 +2,54 @@ name: Manual Sync Upstream Release
 on:
   workflow_dispatch:
 
-# 重点：提升权限，允许写release
 permissions:
   contents: write
 
 jobs:
-  sync_release:
+  sync:
     runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.PAT }}
+      UPSTREAM_REPO: 0606606060/t2can-universal-unlock
+      TARGET_REPO: ${{ github.repository }}
     steps:
-      - name: Install dependencies
+      - name: Install gh & jq
         run: sudo apt update && sudo apt install gh jq curl -y
 
       - name: Sync releases
-        env:
-          GH_TOKEN: ${{ secrets.PAT }}
-          UPSTREAM: 0606606060/t2can-universal-unlock
         run: |
-          set +e
-          releases=$(gh api repos/${UPSTREAM}/releases)
-          echo "$releases" | jq -r '.[].tag_name' | while read tag; do
-            echo "===== Checking $tag ====="
-            # 检查当前fork仓库是否已经存在这个release
-            if gh release view "$tag" -R ${{ github.repository }} 2>/dev/null; then
-              echo "$tag 已存在，跳过"
+          set -e
+          releases=$(gh api "repos/$UPSTREAM_REPO/releases")
+          echo "$releases" | jq -c '.[]' | while read -r item; do
+            tag=$(echo "$item" | jq -r '.tag_name')
+            name=$(echo "$item" | jq -r '.name')
+            body=$(echo "$item" | jq -r '.body')
+            draft=$(echo "$item" | jq -r '.draft')
+            prerelease=$(echo "$item" | jq -r '.prerelease')
+
+            # 判断目标仓库是否已有该tag的release
+            if gh release view "$tag" -R "$TARGET_REPO" >/dev/null 2>&1; then
+              echo "Release $tag 已存在，跳过"
               continue
             fi
-            rel=$(echo "$releases" | jq -c '.[] | select(.tag_name=="'"$tag"'")')
-            title=$(echo "$rel" | jq -r '.name')
-            body=$(echo "$rel" | jq -r '.body')
-            draft=$(echo "$rel" | jq -r '.draft')
-            pre=$(echo "$rel" | jq -r '.prerelease')
 
-            ARGS=("$tag" -R ${{ github.repository }} --title "$title" --body "$body")
-            if [ "$draft" = "true" ]; then
-              ARGS+=(--draft)
+            echo "==== 创建 release: $tag ===="
+            create_args=("$tag" -R "$TARGET_REPO" --title "$name" --body "$body")
+            if [[ "$draft" == "true" ]]; then
+              create_args+=(--draft)
             fi
-            if [ "$pre" = "true" ]; then
-              ARGS+=(--prerelease)
+            if [[ "$prerelease" == "true" ]]; then
+              create_args+=(--prerelease)
             fi
+            gh release create "${create_args[@]}"
 
-            echo "创建 release $tag"
-            gh release create "${ARGS[@]}"
-
-            # 下载并上传所有附件
-            echo "$rel" | jq -c '.assets[]' | while read asset; do
+            # 遍历资产，下载+上传
+            echo "$item" | jq -c '.assets[]' | while read -r asset; do
               aname=$(echo "$asset" | jq -r '.name')
-              aurl=$(echo "$asset" | jq -r '.browser_download_url')
-              echo "下载 $aname"
-              curl -L -o "$aname" "$aurl"
-              gh release upload "$tag" "$aname" -R ${{ github.repository }} --clobber
-              rm "$aname"
+              dl_url=$(echo "$asset" | jq -r '.browser_download_url')
+              echo "下载附件：$aname"
+              curl -L -f -o "$aname" "$dl_url"
+              gh release upload "$tag" "$aname" -R "$TARGET_REPO" --clobber
+              rm -f "$aname"
             done
           done
