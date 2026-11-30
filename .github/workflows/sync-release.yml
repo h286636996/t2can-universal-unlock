@@ -6,42 +6,45 @@ jobs:
   sync_release:
     runs-on: ubuntu-latest
     steps:
-      - name: Install gh cli
-        run: sudo apt update && sudo apt install gh -y
+      - name: Install dependencies
+        run: sudo apt update && sudo apt install gh jq curl -y
 
-      - name: Sync releases from upstream
+      - name: Sync releases
         env:
           GH_TOKEN: ${{ secrets.PAT }}
-          UPSTREAM_REPO: 06066060606060/t2can-universal-unlock
-          TARGET_REPO: ${{ github.repository }}
+          UPSTREAM: 06066060606060/t2can-universal-unlock
         run: |
-          set -e
-          gh api -X GET repos/${UPSTREAM_REPO}/releases --paginate | jq -c '.[]' | while read -r item; do
-            tag_name=$(echo "$item" | jq -r '.tag_name')
-            name=$(echo "$item" | jq -r '.name')
-            body=$(echo "$item" | jq -r '.body')
-            draft=$(echo "$item" | jq -r '.draft')
-            prerelease=$(echo "$item" | jq -r '.prerelease')
-
-            if gh release view "$tag_name" -R "$TARGET_REPO" >/dev/null 2>&1; then
-              echo "Release $tag_name already exists, skip"
+          set +e
+          releases=$(gh api repos/${UPSTREAM}/releases --paginate)
+          echo "$releases" | jq -r '.[].tag_name' | while read tag; do
+            echo "===== Checking $tag ====="
+            if gh release view "$tag" 2>/dev/null; then
+              echo "$tag 已存在，跳过"
               continue
             fi
+            rel=$(echo "$releases" | jq -c '.[] | select(.tag_name=="'"$tag"'")')
+            title=$(echo "$rel" | jq -r '.name')
+            body=$(echo "$rel" | jq -r '.body')
+            draft=$(echo "$rel" | jq -r '.draft')
+            pre=$(echo "$rel" | jq -r '.prerelease')
 
-            echo "Creating release $tag_name"
-            gh release create "$tag_name" \
-              --title "$name" \
-              --notes "$body" \
-              --draft "$draft" \
-              --prerelease "$prerelease" \
-              -R "$TARGET_REPO"
+            ARGS=("$tag" --title "$title" --notes "$body")
+            if [ "$draft" = "true" ]; then
+              ARGS+=(--draft)
+            fi
+            if [ "$pre" = "true" ]; then
+              ARGS+=(--prerelease)
+            fi
 
-            echo "$item" | jq -c '.assets[]' | while read -r asset; do
-              asset_name=$(echo "$asset" | jq -r '.name')
-              asset_url=$(echo "$asset" | jq -r '.browser_download_url')
-              echo "Download $asset_name"
-              curl -L -o "$asset_name" "$asset_url"
-              gh release upload "$tag_name" "$asset_name" -R "$TARGET_REPO" --clobber
-              rm -f "$asset_name"
+            echo "创建 release $tag"
+            gh release create "${ARGS[@]}"
+
+            echo "$rel" | jq -c '.assets[]' | while read ast; do
+              aname=$(echo "$ast" | jq -r '.name')
+              aurl=$(echo "$ast" | jq -r '.browser_download_url')
+              echo "下载 $aname"
+              curl -L -o "$aname" "$aurl"
+              gh release upload "$tag" "$aname" --clobber
+              rm "$aname"
             done
           done
