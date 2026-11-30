@@ -1,55 +1,32 @@
-name: Manual Sync Upstream Release
+name: Build Firmware
 on:
+  push:
+    branches: [ main ]
   workflow_dispatch:
 
-permissions:
-  contents: write
-
 jobs:
-  sync:
+  build:
     runs-on: ubuntu-latest
-    env:
-      GH_TOKEN: ${{ secrets.PAT }}
-      UPSTREAM_REPO: 0606606060/t2can-universal-unlock
-      TARGET_REPO: ${{ github.repository }}
     steps:
-      - name: Install gh & jq
-        run: sudo apt update && sudo apt install gh jq curl -y
+      - uses: actions/checkout@v4
 
-      - name: Sync releases
-        run: |
-          set -e
-          releases=$(gh api "repos/$UPSTREAM_REPO/releases")
-          echo "$releases" | jq -c '.[]' | while read -r item; do
-            tag=$(echo "$item" | jq -r '.tag_name')
-            name=$(echo "$item" | jq -r '.name')
-            body=$(echo "$item" | jq -r '.body')
-            draft=$(echo "$item" | jq -r '.draft')
-            prerelease=$(echo "$item" | jq -r '.prerelease')
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
 
-            # 判断目标仓库是否已有该tag的release
-            if gh release view "$tag" -R "$TARGET_REPO" >/dev/null 2>&1; then
-              echo "Release $tag 已存在，跳过"
-              continue
-            fi
+      - name: Install PlatformIO
+        run: pip install platformio
 
-            echo "==== 创建 release: $tag ===="
-            create_args=("$tag" -R "$TARGET_REPO" --title "$name" --body "$body")
-            if [[ "$draft" == "true" ]]; then
-              create_args+=(--draft)
-            fi
-            if [[ "$prerelease" == "true" ]]; then
-              create_args+=(--prerelease)
-            fi
-            gh release create "${create_args[@]}"
+      - name: Build
+        run: pio run
 
-            # 遍历资产，下载+上传
-            echo "$item" | jq -c '.assets[]' | while read -r asset; do
-              aname=$(echo "$asset" | jq -r '.name')
-              dl_url=$(echo "$asset" | jq -r '.browser_download_url')
-              echo "下载附件：$aname"
-              curl -L -f -o "$aname" "$dl_url"
-              gh release upload "$tag" "$aname" -R "$TARGET_REPO" --clobber
-              rm -f "$aname"
-            done
-          done
+      - name: Upload firmware to Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: auto-build-${{ github.sha }}
+          name: Auto Build ${{ github.sha }}
+          files: |
+            .pio/build/*/firmware.bin
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
