@@ -36,7 +36,16 @@ jobs:
             DETAIL=$(gh release view "$TAG" -R "$UPSTREAM" --json body)
             BODY=$(echo "$DETAIL" | jq -r '.body')
 
-            gh release create "$TAG" -R "$TARGET" --title "$TITLE" --notes "$BODY" --draft "$DRAFT" --prerelease "$PRE"
+            # 组装参数
+            ARGS=("$TAG" --title "$TITLE" --notes "$BODY")
+            if [ "$DRAFT" = "true" ]; then
+              ARGS+=("--draft")
+            fi
+            if [ "$PRE" = "true" ]; then
+              ARGS+=("--prerelease")
+            fi
+
+            gh release create "${ARGS[@]}" -R "$TARGET"
 
             gh release view "$TAG" -R "$UPSTREAM" --json assets | jq -c '.assets[]' | while read -r a; do
               NAME=$(echo "$a" | jq -r '.name')
