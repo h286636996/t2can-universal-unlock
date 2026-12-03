@@ -1,0 +1,44 @@
+name: Build T2CAN FD YL
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fetch MCP2518FD patch files
+        run: |
+          wget https://raw.githubusercontent.com/marcobellinoroci-beep/t2can-universal-fd/main/mcp2518fd_compat.h
+          wget https://raw.githubusercontent.com/marcobellinoroci-beep/t2can-universal-fd/main/pin_config.h
+
+      - name: Patch source code
+        run: |
+          sed -i 's/#include <mcp2515.h>/#include "mcp2518fd_compat.h"/g' T2CAN-Universal-v3.30.3-LP_YL.ino
+          sed -i 's/static constexpr CAN_CLOCK MCP_CLOCK = MCP_16MHZ;/static constexpr uint32_t MCP_CLOCK = 40000000UL;\/\* MCP2518FD \*\//g' can_core.h
+
+      - uses: arduino/setup-arduino-cli@v1
+
+      - name: Install ESP32 core
+        run: |
+          arduino-cli config add board_manager.additional_urls https://raw.githubusercontent.com/espressif/arduino-esp32/gh-pages/package_esp32_index.json
+          arduino-cli core install esp32:esp32
+
+      - name: Install Longan_CANFD library
+        run: |
+          arduino-cli lib install "Longan CANFD"
+
+      - name: Compile sketch
+        run: |
+          arduino-cli compile \
+            --fqbn esp32:esp32:esp32s3:FlashSize=16M,PSRAM=opi,PartitionScheme=16M3M,CDCOnBoot=cdc \
+            --output-dir ./build \
+            T2CAN-Universal-v3.30.3-LP_YL.ino
+
+      - name: Upload firmware artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: T2CAN-FD-YL-Firmware
+          path: ./build/*.bin
