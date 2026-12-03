@@ -18,6 +18,7 @@ jobs:
         run: |
           sed -i 's/#include <mcp2515.h>/#include "mcp2518fd_compat.h"/g' T2CAN-Universal-v3.30.3-LP_YL.ino
           sed -i 's/static constexpr CAN_CLOCK MCP_CLOCK = MCP_16MHZ;/static constexpr uint32_t MCP_CLOCK = 40000000UL;\/\* MCP2518FD \*\//g' can_core.h
+          ls -la
 
       - uses: arduino/setup-arduino-cli@v1
 
@@ -27,7 +28,6 @@ jobs:
           arduino-cli config add board_manager.additional_urls https://raw.githubusercontent.com/espressif/arduino-esp32/gh-pages/package_esp32_index.json
           arduino-cli core install esp32:esp32
 
-      # 改用git克隆Longan_CANFD，放到arduino库目录，不再用lib install
       - name: Install Longan_CANFD from git
         run: |
           mkdir -p ~/Arduino/libraries
@@ -39,7 +39,7 @@ jobs:
           arduino-cli compile \
             --fqbn esp32:esp32:esp32s3:FlashSize=16M,PSRAM=opi,PartitionScheme=16M3M,CDCOnBoot=cdc \
             --output-dir ./build \
-            T2CAN-Universal-v3.30.3-LP_YL.ino
+            ./T2CAN-Universal-v3.30.3-LP_YL.ino
 
       - name: Upload firmware artifact
         uses: actions/upload-artifact@v4
