@@ -33,19 +33,19 @@ jobs:
           cd ~/Arduino/libraries
           git clone https://github.com/Longan-Labs/Longan_CANFD.git
 
-      # 重点：新建规范sketch目录，所有文件拷贝进去，ino改名和文件夹同名
+      # 修复：拷贝到上级目录，避免自复制递归
       - name: Prepare valid sketch folder
         run: |
-          mkdir -p ./sketch_build
-          cp -r ./* ./sketch_build/
-          mv ./sketch_build/T2CAN-Universal-v3.30.3-LP_YL.ino ./sketch_build/sketch_build.ino
+          mkdir -p ../sketch_build
+          cp -r ./* ../sketch_build/
+          mv ../sketch_build/T2CAN-Universal-v3.30.3-LP_YL.ino ../sketch_build/sketch_build.ino
 
       - name: Compile sketch folder
         run: |
           arduino-cli compile \
             --fqbn esp32:esp32:esp32s3:FlashSize=16M,PSRAM=opi,PartitionScheme=16M3M,CDCOnBoot=cdc \
             --output-dir ./build \
-            ./sketch_build
+            ../sketch_build
 
       - name: Upload firmware artifact
         uses: actions/upload-artifact@v4
