@@ -27,9 +27,12 @@ jobs:
           arduino-cli config add board_manager.additional_urls https://raw.githubusercontent.com/espressif/arduino-esp32/gh-pages/package_esp32_index.json
           arduino-cli core install esp32:esp32
 
-      - name: Install Longan_CANFD library
+      # 改用git克隆Longan_CANFD，放到arduino库目录，不再用lib install
+      - name: Install Longan_CANFD from git
         run: |
-          arduino-cli lib install "Longan CANFD"
+          mkdir -p ~/Arduino/libraries
+          cd ~/Arduino/libraries
+          git clone https://github.com/Longan-Labs/Longan_CANFD.git
 
       - name: Compile sketch
         run: |
