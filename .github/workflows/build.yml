@@ -21,11 +21,11 @@ jobs:
 
       - uses: arduino/setup-arduino-cli@v1
 
-      - name: Init config + Install ESP32 core
+      - name: Init config + Install ESP32 core 3.3.8（关键锁定版本！）
         run: |
           arduino-cli config init
           arduino-cli config add board_manager.additional_urls https://raw.githubusercontent.com/espressif/arduino-esp32/gh-pages/package_esp32_index.json
-          arduino-cli core install esp32:esp32
+          arduino-cli core install esp32:esp32@3.3.8
 
       - name: Install Longan_CANFD from git
         run: |
